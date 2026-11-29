@@ -1,0 +1,74 @@
+# Gitleaks configuration for CSI-VITB Media Design System
+# Place at repo root as .gitleaks.toml
+# Docs: https://github.com/gitleaks/gitleaks
+
+[extend]
+# Use official default ruleset as base
+useDefault = true
+
+# ── Allowlists (safe patterns to ignore) ────────────────────
+[[allowlists]]
+description = "Ignore test/example/placeholder values"
+regexes = [
+  # Common placeholder patterns
+  '''(?i)(example|sample|placeholder|dummy|fake|test|demo)[_-]?(key|token|secret|password|api)''',
+  # All-zeroes or all-X placeholders
+  '''(?i)0{8,}''',
+  '''(?i)x{8,}''',
+  # Package version strings that look like hashes
+  '''[0-9a-f]{40}''', # Git SHAs in package-lock.json
+]
+
+[[allowlists]]
+description = "Design system asset files — no secrets expected here"
+paths = [
+  '''.*\.svg$''',
+  '''.*\.png$''',
+  '''.*\.jpg$''',
+  '''.*\.woff2?$''',
+  '''.*\.ttf$''',
+  '''.*\.pdf$''',
+]
+
+[[allowlists]]
+description = "Lock files and generated files"
+paths = [
+  '''package-lock\.json$''',
+  '''yarn\.lock$''',
+  '''pnpm-lock\.yaml$''',
+  '''.*\.min\.js$''',
+]
+
+# ── Custom rules ─────────────────────────────────────────────
+
+# Firebase config objects (commonly in JS/TS frontend code)
+[[rules]]
+id = "firebase-api-key"
+description = "Firebase API Key in config object"
+regex = '''apiKey\s*[:=]\s*["']AIza[0-9A-Za-z_-]{35}["']'''
+severity = "critical"
+tags = ["firebase", "api-key"]
+
+# Figma tokens
+[[rules]]
+id = "figma-token"
+description = "Figma Personal Access Token"
+regex = '''(?i)figma[_-]?(token|api[_-]?key)\s*[:=]\s*["'][a-zA-Z0-9_-]{40,}["']'''
+severity = "high"
+tags = ["figma", "design-tool"]
+
+# Notion integration tokens
+[[rules]]
+id = "notion-token"
+description = "Notion Integration Token"
+regex = '''secret_[A-Za-z0-9]{43}'''
+severity = "high"
+tags = ["notion"]
+
+# Slack webhook
+[[rules]]
+id = "slack-webhook"
+description = "Slack Incoming Webhook URL"
+regex = '''https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[a-zA-Z0-9]+'''
+severity = "high"
+tags = ["slack", "webhook"]

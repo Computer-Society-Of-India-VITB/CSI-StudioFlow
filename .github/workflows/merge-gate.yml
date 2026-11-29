@@ -1,0 +1,75 @@
+name: 🔒 Branch Protection & Merge Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: write
+  statuses: write
+
+jobs:
+  # ─────────────────────────────────────────────
+  # Required status summary — this single job
+  # acts as the merge gate. Branch protection
+  # should require THIS job to pass.
+  # ─────────────────────────────────────────────
+  merge-gate:
+    name: ✅ Merge Gate
+    runs-on: ubuntu-latest
+    needs: []  # Leave empty; branch protection handles required checks
+    steps:
+      - name: Confirm PR is not a draft
+        run: |
+          if [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            echo "::error::🚫 This PR is still a draft. Mark it as 'Ready for Review' before merging."
+            exit 1
+          fi
+          echo "✅ PR is ready for review"
+
+      - name: Check minimum approvals hint
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: reviews } = await github.rest.pulls.listReviews({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+            });
+
+            const approved = reviews.filter(r => r.state === 'APPROVED').length;
+            const changes = reviews.filter(r => r.state === 'CHANGES_REQUESTED').length;
+
+            console.log(`Approvals: ${approved}, Changes requested: ${changes}`);
+
+            if (changes > 0) {
+              core.setFailed(`❌ ${changes} reviewer(s) requested changes. Resolve them before merging.`);
+            } else if (approved === 0) {
+              core.warning(`⚠️  No approvals yet. At least 1 approval required.`);
+            } else {
+              console.log(`✅ ${approved} approval(s) — merge gate satisfied.`);
+            }
+
+  # ─────────────────────────────────────────────
+  # Stale branch warning
+  # ─────────────────────────────────────────────
+  stale-check:
+    name: Stale Branch Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if branch is behind base
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          BEHIND=$(git rev-list --count HEAD..origin/${{ github.base_ref }})
+          if [ "$BEHIND" -gt 50 ]; then
+            echo "::warning::🕐 This branch is $BEHIND commits behind ${{ github.base_ref }}. Consider rebasing to reduce merge conflicts."
+          elif [ "$BEHIND" -gt 0 ]; then
+            echo "ℹ️  Branch is $BEHIND commit(s) behind ${{ github.base_ref }}."
+          else
+            echo "✅ Branch is up-to-date with ${{ github.base_ref }}"
+          fi
