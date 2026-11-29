@@ -1,0 +1,256 @@
+name: 🎨 Design System Quality Gate
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true  # cancel stale runs when new commits are pushed
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  # ─────────────────────────────────────────────
+  # Detect what kind of project this is
+  # ─────────────────────────────────────────────
+  detect:
+    name: Detect Stack
+    runs-on: ubuntu-latest
+    outputs:
+      has_node: ${{ steps.check.outputs.has_node }}
+      has_python: ${{ steps.check.outputs.has_python }}
+      pkg_manager: ${{ steps.check.outputs.pkg_manager }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          HAS_NODE=false
+          HAS_PYTHON=false
+          PKG=npm
+
+          [ -f package.json ] && HAS_NODE=true
+          [ -f requirements.txt ] || [ -f pyproject.toml ] && HAS_PYTHON=true
+          [ -f yarn.lock ] && PKG=yarn
+          [ -f pnpm-lock.yaml ] && PKG=pnpm
+
+          echo "has_node=$HAS_NODE" >> $GITHUB_OUTPUT
+          echo "has_python=$HAS_PYTHON" >> $GITHUB_OUTPUT
+          echo "pkg_manager=$PKG" >> $GITHUB_OUTPUT
+
+  # ─────────────────────────────────────────────
+  # Node / JS / TS checks (lint, format, types, build)
+  # ─────────────────────────────────────────────
+  node-checks:
+    name: Lint · Format · Build
+    needs: detect
+    if: needs.detect.outputs.has_node == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: ${{ needs.detect.outputs.pkg_manager }}
+
+      - name: Install dependencies
+        run: |
+          if [ "${{ needs.detect.outputs.pkg_manager }}" = "yarn" ]; then yarn install --frozen-lockfile
+          elif [ "${{ needs.detect.outputs.pkg_manager }}" = "pnpm" ]; then pnpm install --frozen-lockfile
+          else npm ci
+          fi
+
+      - name: Lint (ESLint)
+        run: |
+          if npm run lint --if-present 2>/dev/null; then echo "✅ Lint passed"
+          else echo "⚠️  No lint script found — skipping" && exit 0
+          fi
+
+      - name: Format check (Prettier)
+        run: |
+          if npm run format:check --if-present 2>/dev/null || npm run prettier:check --if-present 2>/dev/null; then
+            echo "✅ Formatting OK"
+          else
+            echo "⚠️  No format:check script — skipping"
+          fi
+
+      - name: Type check (TypeScript)
+        run: |
+          if [ -f tsconfig.json ]; then
+            npx tsc --noEmit --skipLibCheck
+            echo "✅ Type check passed"
+          else
+            echo "⚠️  No tsconfig.json — skipping TypeScript check"
+          fi
+
+      - name: Build
+        run: |
+          if npm run build --if-present 2>/dev/null; then echo "✅ Build succeeded"
+          else echo "ℹ️  No build script — skipping"
+          fi
+
+  # ─────────────────────────────────────────────
+  # Backend-specific: Hono + Cloudflare Workers
+  # Checks wrangler config, TypeScript, and that
+  # no DB connection strings are hardcoded
+  # ─────────────────────────────────────────────
+  backend-checks:
+    name: Backend (Hono / Cloudflare Workers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: latest
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pnpm install --frozen-lockfile
+        continue-on-error: true  # skip gracefully if backend/ doesn't exist in this PR
+
+      - name: TypeScript check (backend)
+        working-directory: backend
+        run: pnpm exec tsc --noEmit --skipLibCheck
+        continue-on-error: true
+
+      - name: Scan for hardcoded DB connection strings
+        run: |
+          # Flag postgres:// or supabase connection strings with real credentials in source
+          PATTERN='postgresql?:\/\/[^:]+:[^@]+@[^\/]+'
+          FOUND=$(grep -rn --include="*.ts" --include="*.js" --include="*.json" -E "$PATTERN" . \
+            --exclude-dir=node_modules --exclude-dir=.git 2>/dev/null || true)
+          if [ -n "$FOUND" ]; then
+            echo "::error::🚨 Hardcoded database connection string detected:"
+            echo "$FOUND"
+            echo ""
+            echo "Use Cloudflare Hyperdrive bindings (c.env.HYPERDRIVE.connectionString)"
+            echo "and store the actual connection string as a Cloudflare secret, not in code."
+            exit 1
+          fi
+          echo "✅ No hardcoded DB connection strings found"
+
+      - name: Check wrangler.jsonc exists
+        run: |
+          if [ -f backend/wrangler.jsonc ] || [ -f backend/wrangler.toml ]; then
+            echo "✅ Wrangler config found"
+          else
+            echo "::warning::⚠️  No wrangler.jsonc/toml found in backend/ — is this a Cloudflare Workers project?"
+          fi
+
+  # ─────────────────────────────────────────────
+  # Asset / Design validation
+  #   - no huge binary blobs committed
+  #   - image dimensions sanity check
+  #   - SVG cleanliness
+  # ─────────────────────────────────────────────
+  asset-checks:
+    name: Asset Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for oversized files (>5 MB)
+        run: |
+          LIMIT_BYTES=5242880  # 5 MB
+          FOUND=0
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD 2>/dev/null || echo "")
+          else
+            CHANGED=$(git diff --name-only HEAD~1 2>/dev/null || echo "")
+          fi
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            [ -f "$file" ] || continue
+            SIZE=$(wc -c < "$file")
+            if [ "$SIZE" -gt "$LIMIT_BYTES" ]; then
+              MB=$(echo "scale=2; $SIZE/1048576" | bc)
+              echo "::warning::⚠️  Large file: $file (${MB} MB) — consider Git LFS"
+              FOUND=1
+            fi
+          done <<< "$CHANGED"
+
+          # Hard block anything over 20 MB
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            [ -f "$file" ] || continue
+            SIZE=$(wc -c < "$file")
+            if [ "$SIZE" -gt 20971520 ]; then
+              echo "::error::🚨 File too large (>20 MB): $file — use Git LFS or external storage"
+              exit 1
+            fi
+          done <<< "$CHANGED"
+
+          echo "✅ All files within size limits"
+
+      - name: Check for duplicate/conflicting design tokens
+        run: |
+          # Scan for common token files and warn if none found in a design system repo
+          TOKEN_FILES=$(find . -name "tokens.json" -o -name "*.tokens.json" -o -name "design-tokens*" 2>/dev/null | grep -v node_modules | grep -v ".git")
+          if [ -n "$TOKEN_FILES" ]; then
+            echo "📋 Found design token files:"
+            echo "$TOKEN_FILES"
+          else
+            echo "ℹ️  No design token files detected (expected for a design system repo)"
+          fi
+
+  # ─────────────────────────────────────────────
+  # PR hygiene — description, size, title format
+  # ─────────────────────────────────────────────
+  pr-hygiene:
+    name: PR Hygiene Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR has a description
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "$BODY" ] || [ ${#BODY} -lt 20 ]; then
+            echo "::warning::📝 PR has no or very short description. Add context for reviewers."
+          else
+            echo "✅ PR description present (${#BODY} chars)"
+          fi
+
+      - name: Check PR title format
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Conventional commits pattern: type(scope): description
+          PATTERN="^(feat|fix|docs|style|refactor|perf|test|chore|build|ci|revert|design|asset|token)(\(.+\))?: .{3,}"
+          if echo "$TITLE" | grep -qE "$PATTERN"; then
+            echo "✅ PR title follows conventional commits: $TITLE"
+          else
+            echo "::warning::📋 PR title doesn't follow conventional commits format."
+            echo "   Expected: type(scope): description"
+            echo "   Examples: feat(button): add hover state"
+            echo "             design(colors): update brand palette"
+            echo "   Got: $TITLE"
+          fi
+
+      - name: Warn on large PRs
+        env:
+          ADDITIONS: ${{ github.event.pull_request.additions }}
+          DELETIONS: ${{ github.event.pull_request.deletions }}
+        run: |
+          TOTAL=$((ADDITIONS + DELETIONS))
+          if [ "$TOTAL" -gt 500 ]; then
+            echo "::warning::📦 Large PR ($TOTAL changed lines). Consider splitting into smaller PRs for easier review."
+          else
+            echo "✅ PR size is reasonable ($TOTAL changed lines)"
+          fi

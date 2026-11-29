@@ -1,0 +1,42 @@
+name: 🏷️ PR Auto-Labeler
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    name: Apply Labels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v5
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          configuration-path: .github/labeler.yml
+          sync-labels: true  # removes stale labels when files change
+
+  size-label:
+    name: PR Size Label
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply size label
+        uses: codelytv/pr-size-labeler@v1
+        with:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          xs_label: "size: XS"
+          xs_max_size: 10
+          s_label: "size: S"
+          s_max_size: 50
+          m_label: "size: M"
+          m_max_size: 150
+          l_label: "size: L"
+          l_max_size: 500
+          xl_label: "size: XL"
+          fail_if_xl: false
+          message_if_xl: |
+            This PR is very large (XL). Please consider breaking it into smaller,
+            focused PRs. Large PRs are harder to review and more likely to introduce bugs.
