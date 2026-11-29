@@ -132,13 +132,23 @@ jobs:
 
       - name: Install backend dependencies
         if: steps.check_backend.outputs.exists == 'true'
-        run: cd backend && pnpm install --frozen-lockfile
+        run: |
+          cd backend
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f yarn.lock ]; then
+            yarn install --frozen-lockfile
+          else
+            npm install
+          fi
 
       - name: TypeScript check (backend)
         if: steps.check_backend.outputs.exists == 'true'
         run: |
           if [ -f backend/tsconfig.json ]; then
-            cd backend && pnpm exec tsc --noEmit --skipLibCheck
+            cd backend && npx -p typescript tsc --noEmit --skipLibCheck
           fi
 
       - name: Scan for hardcoded DB connection strings
