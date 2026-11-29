@@ -4,9 +4,10 @@ on:
   pull_request:
     branches: [main, master, develop]
     types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 concurrency:
-  group: pr-quality-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true  # cancel stale runs when new commits are pushed
 
 permissions:
