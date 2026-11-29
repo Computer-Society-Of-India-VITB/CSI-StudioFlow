@@ -1,0 +1,90 @@
+# ──────────────────────────────────────────────────────────────
+# .gitignore — CSI-VITB Media Design System
+# ──────────────────────────────────────────────────────────────
+
+# ── Credentials & Secrets (NEVER commit these) ───────────────
+.env
+.env.*
+!.env.example        # allow the example template
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.pkcs12
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*.pub               # SSH public keys too (avoid leaking email/username)
+credentials.json
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+.htpasswd
+.netrc
+aws_credentials
+.aws/credentials
+kubeconfig
+*.kubeconfig
+
+# ── OS & Editor noise ────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# VS Code
+.vscode/*
+!.vscode/settings.json    # allow shared editor settings
+!.vscode/extensions.json  # allow recommended extensions
+
+# JetBrains
+.idea/
+*.iml
+*.iws
+
+# Vim / Emacs
+*.swp
+*.swo
+*~
+\#*\#
+
+# ── Build outputs ────────────────────────────────────────────
+node_modules/
+dist/
+build/
+out/
+.next/
+.nuxt/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+
+# Design tool exports (keep source, not bulk exports)
+# Uncomment if you export assets to a local folder:
+# exports/
+# renders/
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── Figma & Design tool caches ───────────────────────────────
+.figma-cache/
+.sketch-cache/
+
+# ── Temp / scratch ───────────────────────────────────────────
+tmp/
+temp/
+scratch/
+*.tmp
+*.bak
+*.orig

@@ -1,0 +1,92 @@
+# .github/labeler.yml
+# Automatically labels PRs based on changed files
+# Used by pr-labels.yml → actions/labeler@v5
+
+# ── Design & Assets ─────────────────────────────────
+"design: typography":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/*.ttf"
+      - "**/*.otf"
+      - "**/*.woff"
+      - "**/*.woff2"
+      - "**/fonts/**"
+      - "**/typography*"
+
+"design: colors":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/colors*"
+      - "**/colour*"
+      - "**/palette*"
+      - "**/tokens/color*"
+
+"design: icons":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/icons/**"
+      - "**/*.svg"
+
+"design: tokens":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/tokens/**"
+      - "**/*.tokens.json"
+      - "**/design-tokens*"
+
+"design: components":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/components/**"
+      - "**/*.stories.*"
+
+"design: branding":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/brand/**"
+      - "**/logo*"
+      - "**/branding/**"
+
+# ── File Types ───────────────────────────────────────
+"type: image":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/*.png"
+      - "**/*.jpg"
+      - "**/*.jpeg"
+      - "**/*.gif"
+      - "**/*.webp"
+      - "**/*.avif"
+
+"type: document":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/*.pdf"
+      - "**/*.ai"
+      - "**/*.psd"
+      - "**/*.fig"
+      - "**/*.sketch"
+
+# ── Infrastructure ───────────────────────────────────
+"ci/cd":
+  - changed-files:
+    - any-glob-to-any-file:
+      - ".github/**"
+
+"docs":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "**/*.md"
+      - "**/*.mdx"
+      - "docs/**"
+      - "README*"
+
+"dependencies":
+  - changed-files:
+    - any-glob-to-any-file:
+      - "package.json"
+      - "package-lock.json"
+      - "yarn.lock"
+      - "pnpm-lock.yaml"
+      - "requirements.txt"
+      - "pyproject.toml"
