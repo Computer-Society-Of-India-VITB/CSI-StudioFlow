@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Light Mode: Warm Stone Canvas < Soft Paper Sidebar < Crisp White Cards */
+    --background: 36 18% 93%;
+    --sidebar: 36 22% 97.5%;
+    --foreground: 224 24% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 224 24% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 24% 12%;
+
+    /* Primary Coral Action Accent — WCAG AA 5.3:1 with white text */
+    --primary: 12 75% 44%;
+    --primary-foreground: 0 0% 100%;
+    --primary-subtle: 14 82% 95%;
+
+    --secondary: 34 15% 90%;
+    --secondary-foreground: 224 20% 18%;
+
+    --muted: 34 14% 91%;
+    --muted-foreground: 222 12% 38%;
+
+    --accent: 220 20% 93%;
+    --accent-foreground: 224 24% 14%;
+
+    --destructive: 0 74% 46%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 34 14% 83%;
+    --input: 34 14% 80%;
+    --ring: 12 75% 44%;
+
+    --radius: 0.625rem;
+
+    --shadow-xs: 0 1px 2px 0 rgb(18 20 28 / 0.05);
+    --shadow-sm: 0 3px 10px -2px rgb(18 20 28 / 0.08), 0 1px 3px -1px rgb(18 20 28 / 0.05);
+    --shadow-md: 0 14px 32px -6px rgb(18 20 28 / 0.14), 0 4px 12px -4px rgb(18 20 28 / 0.07);
+
+    /* Distinct 6-Hue Workflow Status Tokens */
+    --status-draft: 215 18% 38%;
+    --status-draft-bg: 215 24% 92%;
+    --status-progress: 217 86% 45%;
+    --status-progress-bg: 214 95% 93%;
+    --status-review: 34 92% 36%;
+    --status-review-bg: 45 96% 89%;
+    --status-revision: 350 82% 45%;
+    --status-revision-bg: 350 92% 93%;
+    --status-approved: 152 68% 28%;
+    --status-approved-bg: 152 65% 90%;
+    --status-published: 264 72% 48%;
+    --status-published-bg: 264 85% 93%;
+  }
+
+  .dark {
+    /* Dark Mode: Clear 3-Tier Depth (Canvas 6.5% < Sidebar 10% < Cards 14.5% < Modals 18%) */
+    --background: 224 24% 6.5%;
+    --sidebar: 224 22% 10%;
+    --foreground: 220 24% 96%;
+
+    --card: 224 20% 14.5%;
+    --card-foreground: 220 24% 96%;
+
+    --popover: 224 20% 18%;
+    --popover-foreground: 220 24% 96%;
+
+    /* Primary Coral Action Accent — WCAG AAA 8.2:1 with dark ink */
+    --primary: 13 94% 65%;
+    --primary-foreground: 12 65% 7%;
+    --primary-subtle: 13 46% 18%;
+
+    --secondary: 224 18% 20%;
+    --secondary-foreground: 220 18% 93%;
+
+    --muted: 224 18% 19%;
+    --muted-foreground: 220 18% 72%;
+
+    --accent: 224 18% 21%;
+    --accent-foreground: 220 22% 95%;
+
+    --destructive: 0 74% 58%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 224 18% 24%;
+    --input: 224 18% 27%;
+    --ring: 13 94% 65%;
+
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+    --shadow-sm: 0 6px 16px -3px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.03);
+    --shadow-md: 0 18px 40px -8px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.05);
+
+    /* Distinct 6-Hue Workflow Status Tokens (Dark, AA-safe contrast) */
+    --status-draft: 215 20% 74%;
+    --status-draft-bg: 215 22% 22%;
+    --status-progress: 213 94% 70%;
+    --status-progress-bg: 217 48% 21%;
+    --status-review: 42 96% 64%;
+    --status-review-bg: 38 52% 20%;
+    --status-revision: 350 92% 70%;
+    --status-revision-bg: 350 48% 21%;
+    --status-approved: 152 66% 58%;
+    --status-approved-bg: 152 44% 19%;
+    --status-published: 265 86% 76%;
+    --status-published-bg: 265 46% 22%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Bricolage Grotesque", "DM Sans", system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
