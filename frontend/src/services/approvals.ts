@@ -3,9 +3,9 @@ import { mockDesignsStore } from './designs';
 import type { ApprovalDecisionInput, DesignSubmission, User } from '@/types';
 
 /**
- * Toggle to `false` when the Hono backend `/api/approvals/:id` endpoint is live.
+ * Mock mode disabled because the Hono backend endpoint is ready.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 export const approvalsService = {
   async submitDecision(
@@ -16,8 +16,12 @@ export const approvalsService = {
     if (USE_MOCK) {
       const idx = mockDesignsStore.findIndex((d) => d.id === designId);
       if (idx === -1) throw new Error('Submission not found');
-      const nextStatus = input.decision === 'approve' ? 'approved' : 'revision_required';
+
+      const nextStatus =
+        input.decision === 'approve' ? 'approved' : 'revision_required';
+
       const now = new Date().toISOString();
+
       const comments = input.comment?.trim()
         ? [
             ...mockDesignsStore[idx].comments,
@@ -39,6 +43,7 @@ export const approvalsService = {
         comments,
         updatedAt: now,
       };
+
       return mockDesignsStore[idx];
     }
 
