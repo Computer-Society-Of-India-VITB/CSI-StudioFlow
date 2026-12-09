@@ -27,7 +27,7 @@ export function SettingsPage() {
       <div className="space-y-6 max-w-3xl">
         <PageHeader
           title="Settings"
-          description="Manage your CSI Studio display preferences, profile information, and workspace configuration."
+          description="Manage your CSI StudioFlow display preferences, profile information, and workspace configuration."
         />
 
         {/* Profile */}
@@ -70,7 +70,7 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Appearance</CardTitle>
             <CardDescription>
-              Both light and dark themes share CSI Studio&apos;s layered Midnight Graphite &amp; Warm Stone palette.
+              Both light and dark themes share CSI StudioFlow&apos;s layered Midnight Graphite &amp; Warm Stone palette.
             </CardDescription>
           </CardHeader>
           <CardContent>

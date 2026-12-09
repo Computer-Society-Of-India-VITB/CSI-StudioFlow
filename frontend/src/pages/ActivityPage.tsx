@@ -47,7 +47,7 @@ export function ActivityPage() {
       <EmptyState
         icon={<Shield className="h-5 w-5" />}
         title="Admin Access Required"
-        description="The studio activity audit log is restricted to CSI Studio administrators."
+        description="The studio activity audit log is restricted to CSI StudioFlow administrators."
       />
     );
   }

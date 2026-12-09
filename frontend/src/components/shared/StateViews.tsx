@@ -63,7 +63,7 @@ interface ErrorStateProps {
 
 export function ErrorState({
   title = 'Could not load data',
-  message = 'Something went wrong while fetching from CSI Studio API. Please try again.',
+  message = 'Something went wrong while fetching from CSI StudioFlow API. Please try again.',
   onRetry,
 }: ErrorStateProps) {
   return (

@@ -398,8 +398,8 @@ const svgPreview = (bg: string, accent: string, title: string, subtitle: string)
       <rect width="800" height="450" fill="url(#grid)"/>
       <rect width="800" height="450" fill="url(#glow)"/>
       <rect x="36" y="34" width="728" height="382" rx="14" fill="none" stroke="#FFFFFF" stroke-opacity="0.14"/>
-      <rect x="64" y="64" width="124" height="28" rx="14" fill="${accent}" fill-opacity="0.22" stroke="${accent}" stroke-opacity="0.5"/>
-      <text x="126" y="82" font-family="sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" text-anchor="middle" fill="${accent}">CSI STUDIO</text>
+      <rect x="64" y="64" width="154" height="28" rx="14" fill="${accent}" fill-opacity="0.22" stroke="${accent}" stroke-opacity="0.5"/>
+      <text x="141" y="82" font-family="sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" text-anchor="middle" fill="${accent}">CSI STUDIOFLOW</text>
       <rect x="646" y="64" width="88" height="88" rx="10" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.16"/>
       <rect x="662" y="80" width="22" height="22" rx="3" fill="${accent}" fill-opacity="0.85"/>
       <rect x="692" y="80" width="26" height="10" rx="2" fill="#FFFFFF" fill-opacity="0.45"/>

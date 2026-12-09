@@ -104,7 +104,7 @@ export function AppShell() {
 
   const currentPageTitle = useMemo(() => {
     if (location.pathname.startsWith('/events/')) return 'Event Details';
-    return PAGE_TITLES[location.pathname] ?? 'CSI Studio';
+    return PAGE_TITLES[location.pathname] ?? 'CSI StudioFlow';
   }, [location.pathname]);
 
   const searchResults = useMemo(() => {
@@ -172,7 +172,7 @@ export function AppShell() {
             </div>
             {!collapsed && (
               <div className="leading-tight">
-                <span className="font-display text-sm font-bold tracking-tight block">CSI Studio</span>
+                <span className="font-display text-sm font-bold tracking-tight block">CSI StudioFlow</span>
                 <span className="text-[11px] text-muted-foreground block">Content Ops</span>
               </div>
             )}
@@ -223,7 +223,7 @@ export function AppShell() {
             <div className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-foreground text-background font-display text-sm font-bold">
               CS
             </div>
-            <SheetTitle className="text-sm font-bold">CSI Studio</SheetTitle>
+            <SheetTitle className="text-sm font-bold">CSI StudioFlow</SheetTitle>
           </SheetHeader>
           <div className="flex flex-col h-[calc(100%-3.5rem)]">
             {renderNavLinks(false, () => setMobileOpen(false))}

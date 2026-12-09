@@ -1,4 +1,4 @@
-/* Restyled react-big-calendar built strictly on CSI Studio CSS variables */
+/* Restyled react-big-calendar built strictly on CSI StudioFlow CSS variables */
 .csi-calendar .rbc-calendar {
   font-family: "DM Sans", system-ui, -apple-system, sans-serif;
   color: hsl(var(--foreground));

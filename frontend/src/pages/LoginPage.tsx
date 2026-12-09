@@ -28,7 +28,7 @@ export function LoginPage() {
             CS
           </div>
           <div className="space-y-1">
-            <CardTitle className="text-2xl">CSI Studio</CardTitle>
+            <CardTitle className="text-2xl">CSI StudioFlow</CardTitle>
             <CardDescription>
               Content Calendar &amp; Design Management System
             </CardDescription>
@@ -46,7 +46,7 @@ export function LoginPage() {
             <span>
               {isMockMode
                 ? 'Mock API mode is active. Clicking sign-in restores the local preview session.'
-                : 'Authentication is handled via Google OAuth 2.0 and httpOnly session cookies issued by the CSI Studio API.'}
+                : 'Authentication is handled via Google OAuth 2.0 and httpOnly session cookies issued by the CSI StudioFlow API.'}
             </span>
           </div>
         </CardContent>

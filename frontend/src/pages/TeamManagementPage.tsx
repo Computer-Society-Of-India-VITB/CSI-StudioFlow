@@ -28,7 +28,7 @@ export function TeamManagementPage() {
       <EmptyState
         icon={<Shield className="h-5 w-5" />}
         title="Admin Access Required"
-        description="Team and role management is restricted to CSI Studio administrators."
+        description="Team and role management is restricted to CSI StudioFlow administrators."
       />
     );
   }
@@ -65,7 +65,7 @@ export function TeamManagementPage() {
       <div className="space-y-5">
         <PageHeader
           title="Team Management"
-          description="Assign CSI Studio roles and manage authorized Google Workspace accounts."
+          description="Assign CSI StudioFlow roles and manage authorized Google Workspace accounts."
           actions={
             <Badge variant="subtle" className="gap-1.5">
               <UserCheck className="h-3.5 w-3.5" />
