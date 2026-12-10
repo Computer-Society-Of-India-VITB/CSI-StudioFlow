@@ -3,9 +3,9 @@ import { mockDesignsStore } from './designs';
 import type { ApprovalDecisionInput, DesignSubmission, User } from '@/types';
 
 /**
- * Mock mode disabled because the Hono backend endpoint is ready.
+ * Toggle to `false` when the Hono backend `/api/approvals/:id` endpoint is live.
  */
-export const USE_MOCK = false;
+export const USE_MOCK = true;
 
 export const approvalsService = {
   async submitDecision(

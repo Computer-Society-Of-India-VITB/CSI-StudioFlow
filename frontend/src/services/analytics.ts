@@ -5,7 +5,7 @@ import type { DashboardAnalytics } from '@/types';
 /**
  * Toggle to `false` when the Hono backend `/api/analytics` endpoint is live.
  */
-export const USE_MOCK = false;
+export const USE_MOCK = true;
 
 export const analyticsService = {
   async getDashboard(): Promise<DashboardAnalytics> {
