@@ -12,6 +12,7 @@ import {
   comments,
   publications,
   notifications,
+  auditLogs,
 } from './db/schema';
 import { requirePerm, type AuthUser } from './access/middleware';
 import type { Role } from './access/permissions';
@@ -276,14 +277,28 @@ app.get('/api/events/:id', requirePerm('event:view'), async (c) => {
 });
 
 app.post('/api/events', requirePerm('event:manage'), async (c) => {
-  const body = await c.req.json();
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!body.title || !body.startDate || !body.endDate) {
+    return c.json({ error: 'title, startDate, and endDate are required' }, 400);
+  }
   const user = c.get('user');
   const { db, client } = createDb(getConnectionString(c.env));
   try {
     const [created] = await db
       .insert(events)
-      .values({ ...body, createdBy: user.id })
+      .values({
+        title: String(body.title),
+        description: String(body.description ?? ''),
+        category: String(body.category ?? 'general'),
+        status: String(body.status ?? 'planned'),
+        startDate: String(body.startDate),
+        endDate: String(body.endDate),
+        location: body.location ? String(body.location) : undefined,
+        assignedMemberIds: Array.isArray(body.assignedMemberIds) ? (body.assignedMemberIds as string[]) : [],
+        createdBy: user.id,
+      })
       .returning();
+    await db.insert(auditLogs).values({ userId: user.id, action: 'event:create', entityType: 'event', entityId: created.id });
     return c.json(created, 201);
   } finally {
     await client.end();
@@ -329,15 +344,21 @@ app.post('/api/tasks', requirePerm('task:manage'), async (c) => {
 });
 
 app.patch('/api/tasks/:id', requirePerm('task:update_own'), async (c) => {
-  const body = await c.req.json();
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const user = c.get('user');
+  const taskId = c.req.param('id');
   const { db, client } = createDb(getConnectionString(c.env));
   try {
+    const [existing] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+    if (!existing) return c.json({ error: 'Task not found' }, 404);
+    if (user.role === 'design_team' && existing.assigneeId !== user.id) {
+      return c.json({ error: 'Can only update your own tasks' }, 403);
+    }
     const [updated] = await db
       .update(tasks)
       .set({ ...body, updatedAt: new Date() })
-      .where(eq(tasks.id, c.req.param('id')))
+      .where(eq(tasks.id, taskId))
       .returning();
-    if (!updated) return c.json({ error: 'Task not found' }, 404);
     return c.json(updated);
   } finally {
     await client.end();
@@ -435,18 +456,25 @@ app.post('/api/comments', requirePerm('comment:create'), async (c) => {
 
 app.post('/api/approvals/:id', requirePerm('approval:create'), async (c) => {
   const designId = c.req.param('id');
-  const body = (await c.req.json()) as { decision: 'approve' | 'request_changes'; comment?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { decision?: 'approve' | 'request_changes'; comment?: string };
+  if (body.decision !== 'approve' && body.decision !== 'request_changes') {
+    return c.json({ error: 'decision must be approve or request_changes' }, 400);
+  }
   const user = c.get('user');
   const { db, client } = createDb(getConnectionString(c.env));
   try {
+    const [existing] = await db.select().from(designs).where(eq(designs.id, designId)).limit(1);
+    if (!existing) return c.json({ error: 'Submission not found' }, 404);
+    if (existing.submittedBy === user.id) {
+      return c.json({ error: 'Cannot approve or review your own design' }, 403);
+    }
+
     const nextStatus = body.decision === 'approve' ? 'approved' : 'revision_required';
     const [updated] = await db
       .update(designs)
       .set({ status: nextStatus, updatedAt: new Date() })
       .where(eq(designs.id, designId))
       .returning();
-
-    if (!updated) return c.json({ error: 'Submission not found' }, 404);
 
     if (body.comment?.trim()) {
       await db.insert(comments).values({
@@ -455,6 +483,13 @@ app.post('/api/approvals/:id', requirePerm('approval:create'), async (c) => {
         content: body.comment.trim(),
       });
     }
+
+    await db.insert(auditLogs).values({
+      userId: user.id,
+      action: `approval:${body.decision}`,
+      entityType: 'design',
+      entityId: designId,
+    });
 
     return c.json(updated);
   } finally {
@@ -530,15 +565,24 @@ app.get('/api/users', requirePerm('user:manage'), async (c) => {
 });
 
 app.patch('/api/users/:id', requirePerm('user:manage'), async (c) => {
-  const body = await c.req.json();
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const user = c.get('user');
+  const targetId = c.req.param('id');
   const { db, client } = createDb(getConnectionString(c.env));
   try {
     const [updated] = await db
       .update(users)
       .set(body)
-      .where(eq(users.id, c.req.param('id')))
+      .where(eq(users.id, targetId))
       .returning();
     if (!updated) return c.json({ error: 'User not found' }, 404);
+    await db.insert(auditLogs).values({
+      userId: user.id,
+      action: 'user:update',
+      entityType: 'user',
+      entityId: targetId,
+      details: body,
+    });
     return c.json(updated);
   } finally {
     await client.end();
