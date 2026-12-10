@@ -5,7 +5,7 @@ import type { User, UserRole } from '@/types';
 /**
  * Toggle to `false` when the Hono backend `/api/users` endpoints are live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 const mockUsersStore: User[] = [...MOCK_USERS];
 

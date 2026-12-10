@@ -5,7 +5,7 @@ import type { CreateMediaAssetInput, CreatePublicationInput, MediaAsset, Publica
 /**
  * Toggle to `false` when the Hono backend `/api/publications` and media-ready queries are live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 const mockMediaStore: MediaAsset[] = [...MOCK_MEDIA_ASSETS];
 
