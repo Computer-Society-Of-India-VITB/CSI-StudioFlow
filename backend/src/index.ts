@@ -21,6 +21,7 @@ type Bindings = {
   DATABASE_URL?: string;
   FRONTEND_URL?: string;
   SESSION_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
 };
 
 type Variables = {
@@ -28,6 +29,38 @@ type Variables = {
 };
 
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+
+async function signSession(payload: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  const sigHex = Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `${btoa(payload)}.${sigHex}`;
+}
+
+async function verifySession(token: string, secret: string): Promise<AuthUser | null> {
+  const [encoded, sigHex] = token.split('.');
+  if (!encoded || !sigHex) return null;
+  const payload = atob(encoded);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['verify'],
+  );
+  const sigBytes = new Uint8Array(sigHex.match(/.{2}/g)?.map((h) => parseInt(h, 16)) ?? []);
+  const valid = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(payload));
+  if (!valid) return null;
+  return JSON.parse(payload) as AuthUser;
+}
 
 function getConnectionString(env: Bindings): string {
   const conn = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
@@ -65,16 +98,27 @@ app.use('/api/*', async (c, next) => {
   }
 
   const sessionCookie = getCookie(c, 'csi_session');
-  if (!sessionCookie) {
+  const secret = c.env.SESSION_SECRET;
+  if (!sessionCookie || !secret) {
     return c.json({ error: 'Not logged in' }, 401);
   }
 
   try {
-    const parsed = JSON.parse(atob(sessionCookie)) as AuthUser;
-    if (!parsed?.id || !parsed?.role) {
+    const parsed = await verifySession(sessionCookie, secret);
+    if (!parsed?.id) {
       return c.json({ error: 'Invalid session' }, 401);
     }
-    c.set('user', parsed);
+
+    const { db, client } = createDb(getConnectionString(c.env));
+    try {
+      const [dbUser] = await db.select().from(users).where(eq(users.id, parsed.id)).limit(1);
+      if (!dbUser || !dbUser.isActive) {
+        return c.json({ error: 'Account inactive or not found' }, 401);
+      }
+      c.set('user', { id: dbUser.id, email: dbUser.email, role: dbUser.role as Role });
+    } finally {
+      await client.end();
+    }
   } catch {
     return c.json({ error: 'Invalid session' }, 401);
   }
@@ -108,25 +152,47 @@ app.get('/api/db-health', async (c) => {
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 app.post('/api/auth/login', async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { email?: string; name?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { idToken?: string };
+  if (!body.idToken) {
+    return c.json({ error: 'Google idToken is required' }, 400);
+  }
+
+  const secret = c.env.SESSION_SECRET;
+  if (!secret) {
+    return c.json({ error: 'Server session secret not configured' }, 500);
+  }
+
+  const tokenRes = await fetch(
+    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(body.idToken)}`,
+  );
+  if (!tokenRes.ok) {
+    return c.json({ error: 'Invalid Google token' }, 401);
+  }
+
+  const tokenInfo = (await tokenRes.json()) as {
+    email?: string;
+    email_verified?: string;
+    name?: string;
+    aud?: string;
+  };
+  if (
+    !tokenInfo.email ||
+    tokenInfo.email_verified !== 'true' ||
+    (c.env.GOOGLE_CLIENT_ID && tokenInfo.aud !== c.env.GOOGLE_CLIENT_ID)
+  ) {
+    return c.json({ error: 'Unverified or invalid Google token' }, 401);
+  }
+
   const { db, client } = createDb(getConnectionString(c.env));
   try {
-    const email = body.email ?? 'admin@csivitb.org';
-    let [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-
-    if (!user) {
-      [user] = await db
-        .insert(users)
-        .values({
-          email,
-          name: body.name ?? email.split('@')[0],
-          role: 'reviewer',
-        })
-        .returning();
+    const [user] = await db.select().from(users).where(eq(users.email, tokenInfo.email)).limit(1);
+    if (!user || !user.isActive) {
+      return c.json({ error: 'User not authorized or inactive' }, 403);
     }
 
     const sessionPayload: AuthUser = { id: user.id, email: user.email, role: user.role as Role };
-    setCookie(c, 'csi_session', btoa(JSON.stringify(sessionPayload)), {
+    const signed = await signSession(JSON.stringify(sessionPayload), secret);
+    setCookie(c, 'csi_session', signed, {
       httpOnly: true,
       secure: true,
       sameSite: 'Lax',
@@ -142,14 +208,16 @@ app.post('/api/auth/login', async (c) => {
 
 app.get('/api/auth/me', async (c) => {
   const sessionCookie = getCookie(c, 'csi_session');
-  if (!sessionCookie) return c.json({ error: 'Not authenticated' }, 401);
+  const secret = c.env.SESSION_SECRET;
+  if (!sessionCookie || !secret) return c.json({ error: 'Not authenticated' }, 401);
 
   try {
-    const session = JSON.parse(atob(sessionCookie)) as AuthUser;
+    const session = await verifySession(sessionCookie, secret);
+    if (!session?.id) return c.json({ error: 'Invalid session' }, 401);
     const { db, client } = createDb(getConnectionString(c.env));
     try {
       const [user] = await db.select().from(users).where(eq(users.id, session.id)).limit(1);
-      if (!user) return c.json({ error: 'User not found' }, 401);
+      if (!user || !user.isActive) return c.json({ error: 'User not found or inactive' }, 401);
       return c.json(user);
     } finally {
       await client.end();
@@ -292,13 +360,26 @@ app.get('/api/designs', requirePerm('design:view_approved'), async (c) => {
 });
 
 app.post('/api/designs', requirePerm('design:upload'), async (c) => {
-  const body = await c.req.json();
+  const body = (await c.req.json()) as Record<string, unknown>;
   const user = c.get('user');
+  const fileUrl = (body.fileUrl ?? body.downloadUrl) as string | undefined;
+  if (!fileUrl) {
+    return c.json({ error: 'fileUrl or downloadUrl is required' }, 400);
+  }
   const { db, client } = createDb(getConnectionString(c.env));
   try {
     const [created] = await db
       .insert(designs)
-      .values({ ...body, submittedBy: user.id })
+      .values({
+        taskId: body.taskId as string | undefined,
+        eventId: body.eventId as string,
+        title: body.title as string,
+        description: (body.description as string | undefined) ?? '',
+        fileUrl,
+        thumbnailUrl: body.thumbnailUrl as string | undefined,
+        status: 'pending_review',
+        submittedBy: user.id,
+      })
       .returning();
     return c.json(created, 201);
   } finally {
