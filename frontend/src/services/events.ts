@@ -5,7 +5,7 @@ import type { CreateEventInput, EventCategory, StudioEvent, UpdateEventInput, Wo
 /**
  * Toggle to `false` when the Hono backend `/api/events` endpoints are live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 export interface EventFilters {
   status?: WorkflowStatus | 'all';

@@ -5,7 +5,7 @@ import type { User, UserRole } from '@/types';
 /**
  * Toggle to `false` when the Hono backend Google OAuth + httpOnly cookie session endpoints are live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 let mockSessionUser: User | null = MOCK_USERS[0] ?? null;
 

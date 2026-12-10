@@ -1,47 +1,464 @@
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { eq, desc, sql } from 'drizzle-orm';
 import { createDb } from './db';
-import { sql } from 'drizzle-orm';
+import {
+  users,
+  events,
+  tasks,
+  designs,
+  designVersions,
+  comments,
+  publications,
+  notifications,
+} from './db/schema';
+import { requirePerm, type AuthUser } from './access/middleware';
+import type { Role } from './access/permissions';
 
 type Bindings = {
-  HYPERDRIVE: Hyperdrive;
+  HYPERDRIVE?: Hyperdrive;
+  DATABASE_URL?: string;
+  FRONTEND_URL?: string;
+  SESSION_SECRET?: string;
 };
 
-const app = new Hono<{ Bindings: Bindings }>();
+type Variables = {
+  user: AuthUser;
+};
 
-// Basic backend health check
-app.get('/', (c) => {
-  return c.text('CSI Backend is running!');
+const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+
+function getConnectionString(env: Bindings): string {
+  const conn = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
+  if (!conn) {
+    throw new Error('No database connection configured (HYPERDRIVE or DATABASE_URL)');
+  }
+  return conn;
+}
+
+app.use(
+  '/api/*',
+  cors({
+    origin: (origin, c) => {
+      const allowed = [c.env.FRONTEND_URL, 'http://localhost:5173', 'http://localhost:4173'].filter(
+        Boolean,
+      ) as string[];
+      if (!origin || allowed.includes(origin)) return origin || 'http://localhost:5173';
+      return allowed[0];
+    },
+    credentials: true,
+    allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization'],
+  }),
+);
+
+// Auth middleware for protected /api/* routes (skips health & auth endpoints)
+app.use('/api/*', async (c, next) => {
+  const path = c.req.path;
+  if (
+    path === '/api/health' ||
+    path === '/api/db-health' ||
+    path.startsWith('/api/auth/')
+  ) {
+    return next();
+  }
+
+  const sessionCookie = getCookie(c, 'csi_session');
+  if (!sessionCookie) {
+    return c.json({ error: 'Not logged in' }, 401);
+  }
+
+  try {
+    const parsed = JSON.parse(atob(sessionCookie)) as AuthUser;
+    if (!parsed?.id || !parsed?.role) {
+      return c.json({ error: 'Invalid session' }, 401);
+    }
+    c.set('user', parsed);
+  } catch {
+    return c.json({ error: 'Invalid session' }, 401);
+  }
+
+  return next();
 });
 
-// Backend health check
-app.get('/api/health', (c) => {
-  return c.json({
+// Health checks
+app.get('/', (c) => c.text('CSI Backend is running!'));
+
+app.get('/api/health', (c) =>
+  c.json({
     status: 'success',
     message: 'CSI Backend is running',
     timestamp: new Date().toISOString(),
-  });
-});
+  }),
+);
 
-// Database connection health check
 app.get('/api/db-health', async (c) => {
-  const { db, client } = createDb(
-    c.env.HYPERDRIVE.connectionString
-  );
-
+  const { db, client } = createDb(getConnectionString(c.env));
   try {
     await db.execute(sql`SELECT 1`);
-
-    return c.json({
-      status: 'success',
-      message: 'Supabase database connected successfully!',
-    });
+    return c.json({ status: 'success', message: 'Supabase database connected successfully!' });
   } catch (error) {
     console.error('Database connection failed:', error);
+    return c.json({ status: 'error', message: 'Database connection failed' }, 500);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+app.post('/api/auth/login', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { email?: string; name?: string };
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const email = body.email ?? 'admin@csivitb.org';
+    let [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+
+    if (!user) {
+      [user] = await db
+        .insert(users)
+        .values({
+          email,
+          name: body.name ?? email.split('@')[0],
+          role: 'reviewer',
+        })
+        .returning();
+    }
+
+    const sessionPayload: AuthUser = { id: user.id, email: user.email, role: user.role as Role };
+    setCookie(c, 'csi_session', btoa(JSON.stringify(sessionPayload)), {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    });
+
+    return c.json({ user });
+  } finally {
+    await client.end();
+  }
+});
+
+app.get('/api/auth/me', async (c) => {
+  const sessionCookie = getCookie(c, 'csi_session');
+  if (!sessionCookie) return c.json({ error: 'Not authenticated' }, 401);
+
+  try {
+    const session = JSON.parse(atob(sessionCookie)) as AuthUser;
+    const { db, client } = createDb(getConnectionString(c.env));
+    try {
+      const [user] = await db.select().from(users).where(eq(users.id, session.id)).limit(1);
+      if (!user) return c.json({ error: 'User not found' }, 401);
+      return c.json(user);
+    } finally {
+      await client.end();
+    }
+  } catch {
+    return c.json({ error: 'Invalid session' }, 401);
+  }
+});
+
+app.post('/api/auth/logout', (c) => {
+  deleteCookie(c, 'csi_session', { path: '/' });
+  return c.body(null, 204);
+});
+
+// ── Analytics ─────────────────────────────────────────────────────────────────
+app.get('/api/analytics', requirePerm('event:view'), async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [allEvents, allTasks, allDesigns] = await Promise.all([
+      db.select().from(events),
+      db.select().from(tasks),
+      db.select().from(designs),
+    ]);
 
     return c.json({
-      status: 'error',
-      message: 'Database connection failed',
-    }, 500);
+      totalEvents: allEvents.length,
+      activeTasks: allTasks.filter((t) => t.status !== 'completed').length,
+      pendingApprovals: allDesigns.filter((d) => d.status === 'pending_review').length,
+      approvedDesigns: allDesigns.filter((d) => d.status === 'approved').length,
+    });
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Events ────────────────────────────────────────────────────────────────────
+app.get('/api/events', requirePerm('event:view'), async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const rows = await db.select().from(events).orderBy(desc(events.startDate));
+    return c.json(rows);
+  } finally {
+    await client.end();
+  }
+});
+
+app.get('/api/events/:id', requirePerm('event:view'), async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [row] = await db.select().from(events).where(eq(events.id, c.req.param('id'))).limit(1);
+    if (!row) return c.json({ error: 'Event not found' }, 404);
+    return c.json(row);
+  } finally {
+    await client.end();
+  }
+});
+
+app.post('/api/events', requirePerm('event:manage'), async (c) => {
+  const body = await c.req.json();
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [created] = await db
+      .insert(events)
+      .values({ ...body, createdBy: user.id })
+      .returning();
+    return c.json(created, 201);
+  } finally {
+    await client.end();
+  }
+});
+
+app.patch('/api/events/:id', requirePerm('event:manage'), async (c) => {
+  const body = await c.req.json();
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [updated] = await db
+      .update(events)
+      .set({ ...body, updatedAt: new Date() })
+      .where(eq(events.id, c.req.param('id')))
+      .returning();
+    if (!updated) return c.json({ error: 'Event not found' }, 404);
+    return c.json(updated);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Tasks ─────────────────────────────────────────────────────────────────────
+app.get('/api/tasks', requirePerm('event:view'), async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const rows = await db.select().from(tasks).orderBy(desc(tasks.createdAt));
+    return c.json(rows);
+  } finally {
+    await client.end();
+  }
+});
+
+app.post('/api/tasks', requirePerm('task:manage'), async (c) => {
+  const body = await c.req.json();
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [created] = await db.insert(tasks).values(body).returning();
+    return c.json(created, 201);
+  } finally {
+    await client.end();
+  }
+});
+
+app.patch('/api/tasks/:id', requirePerm('task:update_own'), async (c) => {
+  const body = await c.req.json();
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [updated] = await db
+      .update(tasks)
+      .set({ ...body, updatedAt: new Date() })
+      .where(eq(tasks.id, c.req.param('id')))
+      .returning();
+    if (!updated) return c.json({ error: 'Task not found' }, 404);
+    return c.json(updated);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Designs & Versions ────────────────────────────────────────────────────────
+app.get('/api/designs', requirePerm('design:view_approved'), async (c) => {
+  const eventId = c.req.query('eventId');
+  const readyForMedia = c.req.query('readyForMedia') === 'true';
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    let rows = await db.select().from(designs).orderBy(desc(designs.updatedAt));
+    if (eventId) rows = rows.filter((d) => d.eventId === eventId);
+    if (readyForMedia) rows = rows.filter((d) => d.status === 'approved');
+    return c.json(rows);
+  } finally {
+    await client.end();
+  }
+});
+
+app.post('/api/designs', requirePerm('design:upload'), async (c) => {
+  const body = await c.req.json();
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [created] = await db
+      .insert(designs)
+      .values({ ...body, submittedBy: user.id })
+      .returning();
+    return c.json(created, 201);
+  } finally {
+    await client.end();
+  }
+});
+
+app.get('/api/designs/:id/versions', requirePerm('design:view_approved'), async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const rows = await db
+      .select()
+      .from(designVersions)
+      .where(eq(designVersions.designId, c.req.param('id')))
+      .orderBy(desc(designVersions.versionNumber));
+    return c.json(rows);
+  } finally {
+    await client.end();
+  }
+});
+
+app.post('/api/designs/:id/versions', requirePerm('design:upload'), async (c) => {
+  const body = await c.req.json();
+  const user = c.get('user');
+  const designId = c.req.param('id');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [created] = await db
+      .insert(designVersions)
+      .values({ ...body, designId, uploadedBy: user.id })
+      .returning();
+    return c.json(created, 201);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Comments & Approvals ──────────────────────────────────────────────────────
+app.post('/api/comments', requirePerm('comment:create'), async (c) => {
+  const body = await c.req.json();
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [created] = await db
+      .insert(comments)
+      .values({ ...body, authorId: user.id })
+      .returning();
+    return c.json(created, 201);
+  } finally {
+    await client.end();
+  }
+});
+
+app.post('/api/approvals/:id', requirePerm('approval:create'), async (c) => {
+  const designId = c.req.param('id');
+  const body = (await c.req.json()) as { decision: 'approve' | 'request_changes'; comment?: string };
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const nextStatus = body.decision === 'approve' ? 'approved' : 'revision_required';
+    const [updated] = await db
+      .update(designs)
+      .set({ status: nextStatus, updatedAt: new Date() })
+      .where(eq(designs.id, designId))
+      .returning();
+
+    if (!updated) return c.json({ error: 'Submission not found' }, 404);
+
+    if (body.comment?.trim()) {
+      await db.insert(comments).values({
+        designId,
+        authorId: user.id,
+        content: body.comment.trim(),
+      });
+    }
+
+    return c.json(updated);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Publications ──────────────────────────────────────────────────────────────
+app.post('/api/publications', requirePerm('publication:create'), async (c) => {
+  const body = await c.req.json();
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [created] = await db
+      .insert(publications)
+      .values({ ...body, publishedBy: user.id })
+      .returning();
+    return c.json(created, 201);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Notifications ─────────────────────────────────────────────────────────────
+app.get('/api/notifications', async (c) => {
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const rows = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, user.id))
+      .orderBy(desc(notifications.createdAt));
+    return c.json(rows);
+  } finally {
+    await client.end();
+  }
+});
+
+app.patch('/api/notifications/:id', async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    await db
+      .update(notifications)
+      .set({ read: true })
+      .where(eq(notifications.id, c.req.param('id')));
+    return c.body(null, 204);
+  } finally {
+    await client.end();
+  }
+});
+
+app.post('/api/notifications/read-all', async (c) => {
+  const user = c.get('user');
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    await db.update(notifications).set({ read: true }).where(eq(notifications.userId, user.id));
+    return c.body(null, 204);
+  } finally {
+    await client.end();
+  }
+});
+
+// ── Users ─────────────────────────────────────────────────────────────────────
+app.get('/api/users', requirePerm('user:manage'), async (c) => {
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const rows = await db.select().from(users);
+    return c.json(rows);
+  } finally {
+    await client.end();
+  }
+});
+
+app.patch('/api/users/:id', requirePerm('user:manage'), async (c) => {
+  const body = await c.req.json();
+  const { db, client } = createDb(getConnectionString(c.env));
+  try {
+    const [updated] = await db
+      .update(users)
+      .set(body)
+      .where(eq(users.id, c.req.param('id')))
+      .returning();
+    if (!updated) return c.json({ error: 'User not found' }, 404);
+    return c.json(updated);
   } finally {
     await client.end();
   }

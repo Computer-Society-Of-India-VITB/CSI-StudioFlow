@@ -12,7 +12,7 @@ import type {
 /**
  * Toggle to `false` when the Hono backend `/api/designs` and `/api/comments` endpoints are live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 export const mockDesignsStore: DesignSubmission[] = [...MOCK_DESIGNS];
 

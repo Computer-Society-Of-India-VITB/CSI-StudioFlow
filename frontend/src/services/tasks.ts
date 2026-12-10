@@ -5,7 +5,7 @@ import type { CreateTaskInput, DesignTask, UpdateTaskInput, WorkflowStatus } fro
 /**
  * Toggle to `false` when the Hono backend `/api/tasks` endpoints are live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 export interface TaskFilters {
   status?: WorkflowStatus | 'all';

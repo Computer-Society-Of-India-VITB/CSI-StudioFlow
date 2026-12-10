@@ -5,7 +5,7 @@ import type { StudioNotification } from '@/types';
 /**
  * Toggle to `false` when the Hono backend `/api/notifications` endpoint is live.
  */
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 const mockNotificationsStore: StudioNotification[] = [...MOCK_NOTIFICATIONS];
 
