@@ -16,8 +16,12 @@ export const approvalsService = {
     if (USE_MOCK) {
       const idx = mockDesignsStore.findIndex((d) => d.id === designId);
       if (idx === -1) throw new Error('Submission not found');
-      const nextStatus = input.decision === 'approve' ? 'approved' : 'revision_required';
+
+      const nextStatus =
+        input.decision === 'approve' ? 'approved' : 'revision_required';
+
       const now = new Date().toISOString();
+
       const comments = input.comment?.trim()
         ? [
             ...mockDesignsStore[idx].comments,
@@ -39,6 +43,7 @@ export const approvalsService = {
         comments,
         updatedAt: now,
       };
+
       return mockDesignsStore[idx];
     }
 

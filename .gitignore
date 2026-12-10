@@ -5,7 +5,8 @@
 # ── Credentials & Secrets (NEVER commit these) ───────────────
 .env
 .env.*
-!.env.example        # allow the example template
+# Allow the example template
+!.env.example
 *.pem
 *.key
 *.p12
