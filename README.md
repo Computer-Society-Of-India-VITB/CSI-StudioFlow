@@ -63,10 +63,10 @@ Open-sourced under the **[MIT License](./LICENSE)**.
 
 ## Built By
 
-- **Vaishnavi Sreekanth Nair** (`@vsn-LBS-sail`) — Backend & RBAC Architecture
+- **Vaishnavi Sreekanth Nair** (`@vsn-LBS-sail`) — Team Lead, Backend & RBAC Architecture
 - **Rohan Jaria** (`@rohanjaria1356`) — Backend & Cloudflare/Supabase Setup
 - **Deepak Jain** (`@deepakjain2401`) — Frontend Integration & Proxy Setup
 - **Saumya Aggarwal** (`@saumya-ag-2811`) — Frontend Development
 - **Arth Rathi** (`@Arthrathi100`) — Tech1 Contributor
 
-**Project Supervisor & Lead:** **Dhyaan Dharmesh Kanoja** (`@DhyaanKanoja11`)
+**Project Supervisor:** **Dhyaan Dharmesh Kanoja** (`@DhyaanKanoja11`)
