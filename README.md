@@ -1,84 +1,67 @@
 # CSI-StudioFlow
 
-**Open-Source Design & Media Management System** built for **Computer Society of India — VIT Bhopal (CSI-VITB)**.  
-Streamlines event planning, design task assignment, versioned asset reviews, role-based approvals, and social media handoff—engineered to run at **$0/month** on Cloudflare + Supabase.
+A simple, open-source **Design & Media Workflow Platform** built by students at **CSI-VITB** (Computer Society of India — VIT Bhopal).
+
+We built this to replace messy WhatsApp threads and lost Google Drive links with one clean place to plan events, assign design tasks, review versions, approve assets, and hand them off to the media team—all hosted for **$0/month**.
 
 ---
 
-## Features
+## What It Does
 
-- **Role-Based Access Control (RBAC):** Fail-closed permissions for `admin`, `design_team`, `media_team`, and `reviewer` roles.
-- **Event & Calendar Management:** Create/edit events, assign members, and track schedules on an interactive calendar.
-- **Design Tasks & Versioning:** Assign tasks, upload design submissions, track version history, and collaborate via review comments.
-- **Approval Workflow:** Reviewers/Admins can approve or request changes (with server-side no-self-approval enforcement).
-- **Media Handoff:** Media team accesses approved assets and logs published social links.
-- **Notifications & Audit Logs:** Real-time notification feed and immutable audit trail for key actions.
+- **Events & Calendar:** Plan upcoming club events, assign team members, and see everything on one calendar.
+- **Design Tasks & Versions:** Track who is working on what, upload new design versions, and leave feedback in one place.
+- **Approvals:** Reviewers and admins can approve designs or request changes (and you can't approve your own work).
+- **Media Handoff:** Once a design is approved, the media team can grab it and log where it was posted.
+- **Role-Based Access:** Clean permissions for `admin`, `design_team`, `media_team`, and `reviewer`.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology |
-| :--- | :--- |
-| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, TanStack Query |
-| **Backend** | Hono, TypeScript, Cloudflare Workers |
-| **Database & ORM** | Supabase PostgreSQL, Drizzle ORM |
-| **Auth & Security** | Google OAuth 2.0, HMAC-SHA256 signed `httpOnly` cookies |
-| **CI/CD & Review** | GitHub Actions (TruffleHog, Gitleaks, TypeScript/Build gates), CodeRabbit |
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS, TanStack Query
+- **Backend:** Hono on Cloudflare Workers
+- **Database:** Supabase PostgreSQL + Drizzle ORM
+- **Auth:** Google OAuth 2.0 with signed `httpOnly` cookies
+- **CI & Reviews:** GitHub Actions (TruffleHog, Gitleaks, TypeScript checks) + CodeRabbit
 
 ---
 
-## Local Development
+## Running It Locally
 
-### 1. Backend (`backend/`)
+### 1. Backend
 ```bash
 cd backend
 npm install
-cp .env.example .env   # fill in DATABASE_URL, SESSION_SECRET, GOOGLE_CLIENT_ID
-npm run db:generate    # generate Drizzle migrations
-npm run db:migrate     # apply migrations to PostgreSQL
-npm run dev            # starts Wrangler dev server on http://localhost:8787
+cp .env.example .env   # add your DATABASE_URL, SESSION_SECRET, GOOGLE_CLIENT_ID
+npm run db:generate
+npm run db:migrate
+npm run dev            # runs on http://localhost:8787
 ```
 
-### 2. Frontend (`frontend/`)
+### 2. Frontend
 ```bash
 cd frontend
 npm install
-cp .env.example .env   # VITE_API_BASE_URL=/api (proxies to localhost:8787)
-npm run dev            # starts Vite dev server on http://localhost:5173
+cp .env.example .env   # VITE_API_BASE_URL=/api
+npm run dev            # runs on http://localhost:5173
 ```
 
-### Build & Typecheck
-- **Backend:** `cd backend && npx tsc --noEmit`
-- **Frontend:** `cd frontend && npm run build`
-
 ---
 
-## Security
+## Security & Contributing
 
-- All PRs are automatically scanned with **TruffleHog**, **Gitleaks**, and a **Blocked File Guard** (`.env*`, `*.pem`, `*.key`, `credentials.json`).
-- Session cookies (`csi_session`) are **HMAC-SHA256 signed**, `httpOnly`, `Secure`, and re-verified against PostgreSQL on every request.
-- Found a vulnerability or leaked secret? Please **do not** open a public issue—follow our [Security Policy](https://github.com/Computer-Society-Of-India-VITB/.github/blob/main/SECURITY.md) and notify the maintainers directly.
-
----
-
-## Contributing
-
-Contributions from the open-source community are welcome!
-1. Fork the repo and create a feature branch from `main` (`feat/your-feature` or `fix/your-fix`).
-2. Keep PRs focused, include a clear description, and ensure `tsc` / `npm run build` pass.
-3. Never commit `.env` files, API keys, or credentials.
-4. Open a Pull Request—automated CI checks and CodeRabbit will review your changes.
+- **Security:** Never commit `.env` files, API keys, or credentials (CI will block them automatically). If you spot a security issue, please reach out to the maintainers privately instead of opening a public issue.
+- **Contributing:** Pull requests are always welcome! Fork the repo, create a branch from `main`, make sure `tsc` / `npm run build` pass, and open a PR.
 
 ---
 
 ## License
 
-This project is open-sourced under the **[MIT License](./LICENSE)**.
+Open-sourced under the **[MIT License](./LICENSE)**.
 
 ---
 
-## Team & Contributors
+## Built By
 
 - **Vaishnavi Sreekanth Nair** (`@vsn-LBS-sail`) — Backend & RBAC Architecture
 - **Rohan Jaria** (`@rohanjaria1356`) — Backend & Cloudflare/Supabase Setup
